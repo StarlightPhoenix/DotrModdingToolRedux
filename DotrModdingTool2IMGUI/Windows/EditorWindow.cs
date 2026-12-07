@@ -122,14 +122,13 @@ public class EditorWindow
 #endif
         Updater.NeedsUpdate += HandleNeedsUpdate;
         //IS here so you can open an iso before the updater gives you a result
-        Disabled = true;
         _modalPopup.Show($"Checking for updates",
             "Updater", null, ImGuiModalPopup.ShowType.NoButton);
         Task.Run(async () =>
         {
+            Disabled = true; // Prevent freezing on boot when async is not now.
             await Updater.CheckForUpdates(true);
             Disabled = false;
-
         });
 
 
@@ -215,19 +214,29 @@ public class EditorWindow
         buttonWidthScaled = Math.Max(200f * AspectRatio.X, 100);
         buttonHeightRatio = Math.Max(100f * AspectRatio.Y, 50);
         buttonSpacingScaled = Math.Max(10f * AspectRatio.X, 5);
-
+        
+        // Fixing occasional Disable Stacking
+        // Moving ALL Time Management in one same spot before ImGui calls.
         if (disabledTimer > maxDisabledTime)
         {
             Disabled = false;
-            disabledTimer = 0;
         }
         if (Disabled)
         {
-            ImGui.BeginDisabled();
             disabledTimer += ImGui.GetIO().DeltaTime;
         }
+        else
+        {
+            disabledTimer = 0;
+        }
+        
+        // Fixing occasional Disable Stacking
+        // ALWAYS calling Begin and End so they don't get lost in conditionals.
+        ImGui.BeginDisabled(Disabled);
+        
         // Locale Management : Force '.', also get rid of float-irrelevant digits
         ImGui.Text($"FPS: {(ImGui.GetIO().Framerate).ToString("0.000").Replace(',','.')}");
+        
         if (DataAccess.Instance.IsIsoLoaded)
         {
             ImGui.PushFont(FontManager.GetBestFitFont("Vanilla Iso"));
@@ -826,16 +835,14 @@ public class EditorWindow
 
         ImGui.EndChild();
         ImGui.Columns(0);
-        if (Disabled)
-        {
-            ImGui.EndDisabled();
-        }
-        else
-        {
-            disabledTimer = 0;
-        }
+        
+        // Fixing occasional Disable Stacking
+        // ALWAYS calling Begin and End so they don't get lost in conditionals.
+        // Also moving ALL Time Management in one same spot before ImGui calls.
+        ImGui.EndDisabled();
+        
+        
         _modalPopup.Draw(mainFont);
-
 
         ImGui.End();
 #if DEBUG
